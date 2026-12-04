@@ -1,0 +1,245 @@
+﻿@using StockReplenishment.Web.Services
+
+@inject ApiService Api
+
+<MudDialog>
+
+    @* Dialog heading. *@
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            Replenishment Request Details
+        </MudText>
+    </TitleContent>
+
+    <DialogContent>
+
+        @* Display a loading indicator while request details are retrieved. *@
+        @if (request == null)
+        {
+            <MudProgressCircular Indeterminate="true"
+                                 Color="Color.Primary" />
+        }
+        else
+        {
+            @* Display the main replenishment request information. *@
+            <MudGrid>
+
+                <MudItem xs="12" sm="6">
+                    <MudText Typo="Typo.subtitle2">Request Number</MudText>
+                    <MudText>@request.RequestNumber</MudText>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudText Typo="Typo.subtitle2">Location</MudText>
+                    <MudText>@request.StockLocationName</MudText>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudText Typo="Typo.subtitle2">Priority</MudText>
+                    <MudText>@request.Priority</MudText>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudText Typo="Typo.subtitle2">Status</MudText>
+                    <MudText>@request.Status</MudText>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudText Typo="Typo.subtitle2">Validation Status</MudText>
+                    <MudText>@request.ValidationStatus</MudText>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudText Typo="Typo.subtitle2">Created At</MudText>
+                    <MudText>@request.CreatedAt.ToString("dd-MM-yyyy HH:mm")</MudText>
+                </MudItem>
+
+            </MudGrid>
+
+            @* Separate the request information from its item details. *@
+            <MudDivider Class="my-4" />
+
+            <MudText Typo="Typo.h6" Class="mb-3">
+                Requested Items
+            </MudText>
+
+            @* Display a message when the request does not contain any items. *@
+            @if (request.Items == null || request.Items.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info">
+                    No items found.
+                </MudAlert>
+            }
+            else
+            {
+                @* Display the requested and fulfilled quantities for each item. *@
+                <MudTable Items="request.Items"
+                          Dense="true"
+                          Hover="true"
+                          Bordered="true">
+
+                    @* Define the requested item table columns. *@
+                    <HeaderContent>
+                        <MudTh>Article Number</MudTh>
+                        <MudTh>Description</MudTh>
+                        <MudTh>Requested Quantity</MudTh>
+                        <MudTh>Fulfilled Quantity</MudTh>
+                    </HeaderContent>
+
+                    @* Display the details of each requested item. *@
+                    <RowTemplate>
+                        <MudTd>@context.ArticleNumber</MudTd>
+                        <MudTd>@context.Description</MudTd>
+                        <MudTd>@context.RequestedQuantity</MudTd>
+                        <MudTd>@context.FulfilledQuantity</MudTd>
+                    </RowTemplate>
+
+                </MudTable>
+            }
+
+            @* Display the validation message when available. *@
+            @if (!string.IsNullOrWhiteSpace(request.ValidationMessage))
+            {
+                <MudAlert Severity="Severity.Warning" Class="mt-3">
+                    @request.ValidationMessage
+                </MudAlert>
+            }
+
+            @* Display the rejection reason when the request has been rejected. *@
+            @if (!string.IsNullOrWhiteSpace(request.RejectionReason))
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-3">
+                    Rejection Reason: @request.RejectionReason
+                </MudAlert>
+            }
+        }
+
+    </DialogContent>
+
+    @* Dialog action to close the request details window. *@
+    <DialogActions>
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   OnClick="Close">
+            Close
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+
+    /// <summary>
+    /// Provides access to the current MudBlazor dialog instance.
+    /// </summary>
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>
+    /// Gets or sets the unique ID of the replenishment request to display.
+    /// </summary>
+    [Parameter]
+    public int Id { get; set; }
+
+    // Stores the replenishment request details retrieved from the API.
+    private RequestDetailsModel? request;
+
+    /// <summary>
+    /// Initializes the dialog by retrieving the selected replenishment request.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        // Fetch the request details using the request ID.
+        request = await Api.GetAsync<RequestDetailsModel>(
+            $"api/ReplenishmentRequests/{Id}");
+    }
+
+    /// <summary>
+    /// Closes the replenishment request details dialog.
+    /// </summary>
+    private void Close()
+    {
+        MudDialog.Close();
+    }
+
+    /// <summary>
+    /// Represents the detailed information of a replenishment request.
+    /// </summary>
+    public class RequestDetailsModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the request.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the generated request number.
+        /// </summary>
+        public string RequestNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the stock location associated with the request.
+        /// </summary>
+        public string StockLocationName { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the priority assigned to the request.
+        /// </summary>
+        public string Priority { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the current status of the request.
+        /// </summary>
+        public string Status { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the stock validation status of the request.
+        /// </summary>
+        public string ValidationStatus { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the validation message, if available.
+        /// </summary>
+        public string? ValidationMessage { get; set; }
+
+        /// <summary>
+        /// Gets or sets the rejection reason, if the request was rejected.
+        /// </summary>
+        public string? RejectionReason { get; set; }
+
+        /// <summary>
+        /// Gets or sets the date and time when the request was created.
+        /// </summary>
+        public DateTime CreatedAt { get; set; }
+
+        /// <summary>
+        /// Gets or sets the list of items included in the request.
+        /// </summary>
+        public List<RequestItemModel> Items { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Represents an individual item included in a replenishment request.
+    /// </summary>
+    public class RequestItemModel
+    {
+        /// <summary>
+        /// Gets or sets the article number of the requested stock item.
+        /// </summary>
+        public string ArticleNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the description of the requested stock item.
+        /// </summary>
+        public string Description { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the quantity requested for the stock item.
+        /// </summary>
+        public int RequestedQuantity { get; set; }
+
+        /// <summary>
+        /// Gets or sets the quantity fulfilled for the stock item, if available.
+        /// </summary>
+        public int? FulfilledQuantity { get; set; }
+    }
+}

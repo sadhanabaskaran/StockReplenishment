@@ -1,0 +1,320 @@
+﻿@page "/stock-locations"
+
+@using StockReplenishment.Web.Services
+
+@inject ApiService Api
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Stock Locations</PageTitle>
+
+@* Page heading and action to add a new stock location. *@
+<div class="d-flex justify-content-between align-items-center mb-4"
+     style="padding-top: 60px;">
+
+    <MudText Typo="Typo.h5">
+        Stock Locations
+    </MudText>
+
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenAddLocationDialog">
+        Add Location
+    </MudButton>
+
+</div>
+
+@* Display a loading indicator while stock locations are being retrieved. *@
+@if (locations == null)
+{
+    <MudProgressCircular Indeterminate="true"
+                         Color="Color.Primary" />
+}
+else
+{
+    @* Search and filter options for stock locations. *@
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+
+        <MudGrid Spacing="2" AlignItems="AlignItems.Center">
+
+            @* Search stock locations by their code or name. *@
+            <MudItem xs="12" md="9">
+
+                <MudTextField T="string"
+                              @bind-Value="searchText"
+                              Label="Search Stock Locations"
+                              Placeholder="Search by Location Code or Name"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              Clearable="true" />
+
+            </MudItem>
+
+            @* Clear the search text and display all stock locations. *@
+            <MudItem xs="12" md="3">
+
+                <div style="display:flex; align-items:center; height:100%;">
+
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Secondary"
+                               FullWidth="true"
+                               Style="height:40px;"
+                               OnClick="ClearFilters">
+                        Clear Filters
+                    </MudButton>
+
+                </div>
+
+            </MudItem>
+
+        </MudGrid>
+
+    </MudPaper>
+
+    @* Display a message when no stock locations are available. *@
+    @if (locations.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">
+            No stock locations found.
+        </MudAlert>
+    }
+    else
+    {
+        @* Display stock locations matching the entered search text. *@
+        <MudTable Items="@FilteredLocations"
+                  Hover="true"
+                  Striped="true"
+                  Bordered="true">
+
+            @* Define the stock location table columns. *@
+            <HeaderContent>
+
+                <MudTh>ID</MudTh>
+                <MudTh>Code</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>Actions</MudTh>
+
+            </HeaderContent>
+
+            @* Bind each table row to an individual stock location. *@
+            <RowTemplate>
+
+                <MudTd DataLabel="ID">
+                    @context.Id
+                </MudTd>
+
+                <MudTd DataLabel="Code">
+                    @context.Code
+                </MudTd>
+
+                <MudTd DataLabel="Name">
+                    @context.Name
+                </MudTd>
+
+                @* Provide options to edit or delete the selected location. *@
+                <MudTd DataLabel="Actions">
+
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               OnClick="@(() => OpenEditDialog(context))">
+                        Edit
+                    </MudButton>
+
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Error"
+                               Class="ml-2"
+                               OnClick="@(() => DeleteLocation(context))">
+                        Delete
+                    </MudButton>
+
+                </MudTd>
+
+            </RowTemplate>
+
+            @* Display a message when no locations match the search criteria. *@
+            <NoRecordsContent>
+
+                <MudText Class="pa-4" Color="Color.Secondary">
+                    No stock locations match your search.
+                </MudText>
+
+            </NoRecordsContent>
+
+        </MudTable>
+    }
+}
+
+@code {
+
+    // Stores all stock locations retrieved from the API.
+    private List<StockLocationViewModel>? locations;
+
+    // Holds the text entered in the location search field.
+    private string searchText = string.Empty;
+
+    /// <summary>
+    /// Returns stock locations matching the entered search text.
+    /// Searches both location codes and location names without case sensitivity.
+    /// </summary>
+    private IEnumerable<StockLocationViewModel> FilteredLocations =>
+        (locations ?? new List<StockLocationViewModel>())
+        .Where(location =>
+            // Match the search text against the location code or name.
+            string.IsNullOrWhiteSpace(searchText) ||
+            location.Code.Contains(
+                searchText,
+                StringComparison.OrdinalIgnoreCase) ||
+            location.Name.Contains(
+                searchText,
+                StringComparison.OrdinalIgnoreCase)
+        );
+
+    /// <summary>
+    /// Initializes the page and loads the available stock locations.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadLocations();
+    }
+
+    /// <summary>
+    /// Clears the search text and displays all stock locations.
+    /// </summary>
+    private void ClearFilters()
+    {
+        searchText = string.Empty;
+    }
+
+    /// <summary>
+    /// Opens the dialog for creating a new stock location.
+    /// Refreshes the location list after successful creation.
+    /// </summary>
+    private async Task OpenAddLocationDialog()
+    {
+        // Configure the dialog size and keyboard close behaviour.
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        // Open the add stock location dialog.
+        var dialog = await DialogService.ShowAsync<AddLocationDialog>(
+            "Add Stock Location", options);
+
+        // Wait for the dialog to close and retrieve its result.
+        var result = await dialog.Result;
+
+        // Refresh the location list only when the dialog was not cancelled.
+        if (result != null && !result.Canceled)
+        {
+            await LoadLocations();
+        }
+    }
+
+    /// <summary>
+    /// Opens the edit dialog with the selected stock location details.
+    /// Refreshes the location list after a successful update.
+    /// </summary>
+    /// <param name="item">The stock location selected for editing.</param>
+    private async Task OpenEditDialog(StockLocationViewModel item)
+    {
+        // Pass the existing location details to the edit dialog.
+        var parameters = new DialogParameters<EditLocationDialog>
+        {
+            { x => x.Id, item.Id },
+            { x => x.Code, item.Code },
+            { x => x.Name, item.Name }
+        };
+
+        // Configure the edit dialog options.
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        // Open the edit stock location dialog.
+        var dialog = await DialogService.ShowAsync<EditLocationDialog>(
+            "Edit Stock Location", parameters, options);
+
+        // Wait for the dialog result.
+        var result = await dialog.Result;
+
+        // Refresh the location list only when the dialog was not cancelled.
+        if (result != null && !result.Canceled)
+        {
+            await LoadLocations();
+        }
+    }
+
+    /// <summary>
+    /// Deletes the selected stock location using its unique ID.
+    /// Displays the operation result and refreshes the location list.
+    /// </summary>
+    /// <param name="item">The stock location selected for deletion.</param>
+    private async Task DeleteLocation(StockLocationViewModel item)
+    {
+        // Send a DELETE request to remove the selected stock location.
+        var response = await Api.DeleteAsync(
+            $"api/StockLocations/{item.Id}");
+
+        if (response)
+        {
+            // Notify the user after successful deletion.
+            Snackbar.Add(
+                "Stock location deleted successfully.",
+                Severity.Success);
+
+            // Refresh the location list after deletion.
+            await LoadLocations();
+        }
+        else
+        {
+            // Display an error if the location cannot be deleted.
+            // The location may be associated with stock items or requests.
+            Snackbar.Add(
+                "Unable to delete. This location may have associated stock items or requests.",
+                Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Retrieves the latest stock locations from the API
+    /// and updates the location list displayed on the page.
+    /// </summary>
+    private async Task LoadLocations()
+    {
+        locations = await Api.GetAsync<List<StockLocationViewModel>>(
+            "api/StockLocations");
+    }
+
+    /// <summary>
+    /// Represents stock location information returned by the stock locations API.
+    /// </summary>
+    public class StockLocationViewModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the stock location.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the unique code assigned to the stock location.
+        /// </summary>
+        public string Code { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the stock location.
+        /// </summary>
+        public string Name { get; set; } = string.Empty;
+    }
+}

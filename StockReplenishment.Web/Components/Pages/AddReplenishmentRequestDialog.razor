@@ -1,0 +1,258 @@
+﻿@using StockReplenishment.Web.Services
+@inject ApiService Api
+@inject ISnackbar Snackbar
+
+@* Dialog for creating a new replenishment request with one or more stock items. *@
+<MudDialog>
+    <DialogContent>
+
+        @* Select the stock location for which replenishment is required. *@
+        <MudSelect T="int"
+                   Label="Stock Location"
+                   @bind-Value="request.StockLocationId"
+                   Variant="Variant.Outlined"
+                   Required="true">
+
+            @* Display all available stock locations retrieved from the API. *@
+            @foreach (var location in locations)
+            {
+                <MudSelectItem T="int" Value="@location.Id">
+                    @location.Name
+                </MudSelectItem>
+            }
+
+        </MudSelect>
+
+        @* Select the priority level of the replenishment request. *@
+        <MudSelect T="string"
+                   Label="Priority"
+                   @bind-Value="request.Priority"
+                   Variant="Variant.Outlined"
+                   Class="mt-3">
+
+            <MudSelectItem T="string" Value="@("Low")">Low</MudSelectItem>
+            <MudSelectItem T="string" Value="@("Normal")">Normal</MudSelectItem>
+            <MudSelectItem T="string" Value="@("Urgent")">Urgent</MudSelectItem>
+
+        </MudSelect>
+
+        <MudDivider Class="my-4" />
+
+        <MudText Typo="Typo.h6">Request Items</MudText>
+
+        @* Display all stock items added to the replenishment request. *@
+        @foreach (var item in request.Items)
+        {
+            <MudPaper Class="pa-3 mt-3" Outlined="true">
+
+                @* Enter the article number of the requested stock item. *@
+                <MudTextField T="string"
+                              Label="Article Number"
+                              @bind-Value="item.ArticleNumber"
+                              Required="true" />
+
+                @* Enter a description of the requested stock item. *@
+                <MudTextField T="string"
+                              Label="Description"
+                              @bind-Value="item.Description"
+                              Required="true" />
+
+                @* Enter the quantity required for replenishment. *@
+                <MudNumericField T="int"
+                                 Label="Requested Quantity"
+                                 @bind-Value="item.RequestedQuantity"
+                                 Min="1" />
+
+                @* Allow item removal only when more than one item exists. *@
+                @if (request.Items.Count > 1)
+                {
+                    <MudButton Color="Color.Error"
+                               Size="Size.Small"
+                               OnClick="@(() => RemoveItem(item))">
+                        Remove Item
+                    </MudButton>
+                }
+
+            </MudPaper>
+        }
+
+        @* Add another stock item to the current replenishment request. *@
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Primary"
+                   Class="mt-3"
+                   OnClick="AddItem">
+            + Add Item
+        </MudButton>
+
+    </DialogContent>
+
+    <DialogActions>
+        @* Close the dialog without creating the request. *@
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+
+        @* Validate and submit the replenishment request. *@
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   OnClick="Save">
+            Create Request
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    // Receives the dialog instance from the parent component.
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    // Stores the stock locations retrieved from the API.
+    private List<StockLocationModel> locations = new();
+
+    // Holds the replenishment request details entered by the user.
+    // Initializes the request with Normal priority and one empty item.
+    private CreateRequestModel request = new()
+    {
+        Priority = "Normal",
+        Items = new()
+        {
+            new RequestItemModel()
+        }
+    };
+
+    /// <summary>
+    /// Loads the available stock locations from the API
+    /// when the dialog is initialized.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        // Retrieve stock locations for the location selection dropdown.
+        locations = await Api.GetAsync<List<StockLocationModel>>(
+            "api/StockLocations") ?? new();
+    }
+
+    /// <summary>
+    /// Adds a new empty item to the replenishment request.
+    /// </summary>
+    private void AddItem()
+    {
+        request.Items.Add(new RequestItemModel());
+    }
+
+    /// <summary>
+    /// Removes the specified item from the replenishment request.
+    /// </summary>
+    /// <param name="item">The request item to remove.</param>
+    private void RemoveItem(RequestItemModel item)
+    {
+        request.Items.Remove(item);
+    }
+
+    /// <summary>
+    /// Validates the request details and submits the new
+    /// replenishment request to the API.
+    /// </summary>
+    private async Task Save()
+    {
+        // Check that the location, priority and all item details are valid.
+        if (request.StockLocationId <= 0 ||
+            string.IsNullOrWhiteSpace(request.Priority) ||
+            request.Items.Count == 0 ||
+            request.Items.Any(x =>
+                string.IsNullOrWhiteSpace(x.ArticleNumber) ||
+                string.IsNullOrWhiteSpace(x.Description) ||
+                x.RequestedQuantity <= 0))
+        {
+            // Stop submission and notify the user when required details are missing.
+            Snackbar.Add("Please enter all required details.",
+                Severity.Warning);
+            return;
+        }
+
+        // Send the validated replenishment request to the API.
+        var response = await Api.PostAsync(
+            "api/ReplenishmentRequests",
+            request);
+
+        if (response)
+        {
+            // Notify the user and close the dialog after successful creation.
+            Snackbar.Add("Request created successfully.",
+                Severity.Success);
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            // Display an error notification if the API request fails.
+            Snackbar.Add("Unable to create request.",
+                Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the operation and closes the dialog without saving.
+    /// </summary>
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    /// <summary>
+    /// Represents a stock location used in the location selection dropdown.
+    /// </summary>
+    public class StockLocationModel
+    {
+        /// <summary>
+        /// Gets or sets the unique ID of the stock location.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the display name of the stock location.
+        /// </summary>
+        public string Name { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Represents the data entered when creating a replenishment request.
+    /// </summary>
+    public class CreateRequestModel
+    {
+        /// <summary>
+        /// Gets or sets the ID of the selected stock location.
+        /// </summary>
+        public int StockLocationId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the priority level of the request.
+        /// Defaults to Normal priority.
+        /// </summary>
+        public string Priority { get; set; } = "Normal";
+
+        /// <summary>
+        /// Gets or sets the list of stock items included in the request.
+        /// </summary>
+        public List<RequestItemModel> Items { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Represents an individual stock item entered in the request.
+    /// </summary>
+    public class RequestItemModel
+    {
+        /// <summary>
+        /// Gets or sets the article number identifying the stock item.
+        /// </summary>
+        public string ArticleNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the description of the stock item.
+        /// </summary>
+        public string Description { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the quantity requested for replenishment.
+        /// Defaults to one item.
+        /// </summary>
+        public int RequestedQuantity { get; set; } = 1;
+    }
+}

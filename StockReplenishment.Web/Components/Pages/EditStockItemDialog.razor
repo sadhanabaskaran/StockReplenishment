@@ -1,0 +1,223 @@
+﻿@using StockReplenishment.Web.Services
+
+@inject ApiService Api
+@inject ISnackbar Snackbar
+
+@* Dialog for editing an existing stock item. *@
+<MudDialog>
+    <DialogContent>
+
+        @* Allow the user to change the stock location assigned to the item. *@
+        <MudSelect T="int"
+                   @bind-Value="stockItem.StockLocationId"
+                   Label="Stock Location"
+                   Variant="Variant.Outlined">
+
+            @* Display the available stock locations using their code and name. *@
+            @foreach (var location in locations)
+            {
+                <MudSelectItem T="int" Value="@location.Id">
+                    @location.Code - @location.Name
+                </MudSelectItem>
+            }
+
+        </MudSelect>
+
+        @* Allow the article number of the stock item to be updated. *@
+        <MudTextField @bind-Value="stockItem.ArticleNumber"
+                      Label="Article Number"
+                      Required="true"
+                      Variant="Variant.Outlined"
+                      Class="mt-3" />
+
+        @* Allow the stock item description to be updated. *@
+        <MudTextField @bind-Value="stockItem.Description"
+                      Label="Description"
+                      Required="true"
+                      Variant="Variant.Outlined"
+                      Class="mt-3" />
+
+        @* Allow the currently available stock quantity to be updated. *@
+        <MudNumericField T="int"
+                         @bind-Value="stockItem.AvailableQuantity"
+                         Label="Available Quantity"
+                         Min="0"
+                         Variant="Variant.Outlined"
+                         Class="mt-3" />
+
+    </DialogContent>
+
+    <DialogActions>
+        @* Close the dialog without saving the changes. *@
+        <MudButton OnClick="Cancel">
+            Cancel
+        </MudButton>
+
+        @* Validate and submit the updated stock item details. *@
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   OnClick="Save">
+            Update
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+
+    // Receives the dialog instance from the parent component.
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    // Receives the unique database ID of the stock item to update.
+    [Parameter]
+    public int Id { get; set; }
+
+    // Receives the existing stock location ID assigned to the item.
+    [Parameter]
+    public int StockLocationId { get; set; }
+
+    // Receives the existing article number of the stock item.
+    [Parameter]
+    public string ArticleNumber { get; set; } = string.Empty;
+
+    // Receives the existing description of the stock item.
+    [Parameter]
+    public string Description { get; set; } = string.Empty;
+
+    // Receives the existing available stock quantity.
+    [Parameter]
+    public int AvailableQuantity { get; set; }
+
+    // Holds the updated stock item details entered by the user.
+    private EditStockItemModel stockItem = new();
+
+    // Stores the available stock locations retrieved from the API.
+    private List<StockLocationViewModel> locations = new();
+
+    /// <summary>
+    /// Initializes the edit form with the existing stock item details
+    /// and loads the available stock locations from the API.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        // Populate the form with the existing stock item values.
+        stockItem.StockLocationId = StockLocationId;
+        stockItem.ArticleNumber = ArticleNumber;
+        stockItem.Description = Description;
+        stockItem.AvailableQuantity = AvailableQuantity;
+
+        // Retrieve stock locations for the location selection dropdown.
+        locations = await Api.GetAsync<List<StockLocationViewModel>>(
+            "api/StockLocations") ?? new();
+    }
+
+    /// <summary>
+    /// Validates the updated stock item details and sends
+    /// a PUT request to update the existing stock item.
+    /// </summary>
+    private async Task Save()
+    {
+        // Ensure that the stock location, article number
+        // and description contain valid values.
+        if (stockItem.StockLocationId <= 0 ||
+            string.IsNullOrWhiteSpace(stockItem.ArticleNumber) ||
+            string.IsNullOrWhiteSpace(stockItem.Description))
+        {
+            Snackbar.Add(
+                "Please enter all required fields.",
+                Severity.Warning);
+            return;
+        }
+
+        // Prevent negative available stock quantities.
+        if (stockItem.AvailableQuantity < 0)
+        {
+            Snackbar.Add(
+                "Quantity cannot be negative.",
+                Severity.Warning);
+            return;
+        }
+
+        // Remove leading and trailing spaces from the entered text.
+        stockItem.ArticleNumber = stockItem.ArticleNumber.Trim();
+        stockItem.Description = stockItem.Description.Trim();
+
+        // Send the updated stock item details using its unique ID.
+        var response = await Api.PutAsync(
+            $"api/StockItems/{Id}", stockItem);
+
+        if (response)
+        {
+            // Notify the user and close the dialog after a successful update.
+            Snackbar.Add(
+                "Stock item updated successfully.",
+                Severity.Success);
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            // Display an error if the update fails,
+            // including possible duplicate article numbers or invalid locations.
+            Snackbar.Add(
+                "Unable to update stock item. Check for duplicate article numbers or invalid location.",
+                Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the editing operation and closes the dialog without saving.
+    /// </summary>
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    /// <summary>
+    /// Holds the updated stock item details submitted to the API.
+    /// </summary>
+    public class EditStockItemModel
+    {
+        /// <summary>
+        /// Gets or sets the ID of the stock location assigned to the item.
+        /// </summary>
+        public int StockLocationId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the updated article number of the stock item.
+        /// </summary>
+        public string ArticleNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the updated description of the stock item.
+        /// </summary>
+        public string Description { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the updated available quantity of the stock item.
+        /// </summary>
+        public int AvailableQuantity { get; set; }
+    }
+
+    /// <summary>
+    /// Represents stock location information displayed
+    /// in the location selection dropdown.
+    /// </summary>
+    public class StockLocationViewModel
+    {
+        /// <summary>
+        /// Gets or sets the unique ID of the stock location.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the code assigned to the stock location.
+        /// </summary>
+        public string Code { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the stock location.
+        /// </summary>
+        public string Name { get; set; } = string.Empty;
+    }
+}

@@ -1,0 +1,101 @@
+﻿@using StockReplenishment.Web.Services
+@inject ApiService Api
+@inject ISnackbar Snackbar
+
+@* Dialog for entering and creating a new stock location. *@
+<MudDialog>
+    <DialogContent>
+        @* Input field for the stock location code. *@
+        <MudTextField @bind-Value="location.Code"
+                      Label="Location Code"
+                      Required="true"
+                      RequiredError="Location Code is required."
+                      Variant="Variant.Outlined" />
+
+        @* Input field for the stock location name. *@
+        <MudTextField @bind-Value="location.Name"
+                      Label="Location Name"
+                      Required="true"
+                      RequiredError="Location Name is required."
+                      Variant="Variant.Outlined"
+                      Class="mt-3" />
+    </DialogContent>
+
+    <DialogActions>
+        @* Close the dialog without saving the entered details. *@
+        <MudButton OnClick="Cancel">
+            Cancel
+        </MudButton>
+
+        @* Validate and submit the stock location details. *@
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   OnClick="Save">
+            Save
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    // Stores the stock location details entered by the user.
+    private CreateLocationModel location = new();
+
+    /// <summary>
+    /// Validates the entered details and sends a request
+    /// to the API to create a new stock location.
+    /// </summary>
+    private async Task Save()
+    {
+        // Ensure that both required fields contain valid text.
+        if (string.IsNullOrWhiteSpace(location.Code) ||
+            string.IsNullOrWhiteSpace(location.Name))
+        {
+            Snackbar.Add("Please enter both fields.", Severity.Warning);
+            return;
+        }
+
+        // Send the new stock location details to the API.
+        var response = await Api.PostAsync<CreateLocationModel>(
+            "api/StockLocations", location);
+
+        if (response)
+        {
+            // Notify the user and close the dialog after successful creation.
+            Snackbar.Add("Stock location created successfully.", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            // Display an error message if the API request fails.
+            Snackbar.Add("Unable to create stock location.", Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the operation and closes the dialog without saving.
+    /// </summary>
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    // Receives the dialog instance from the parent component.
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>
+    /// Holds the stock location code and name entered in the dialog.
+    /// </summary>
+    public class CreateLocationModel
+    {
+        /// <summary>
+        /// Gets or sets the code of the stock location.
+        /// </summary>
+        public string Code { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the stock location.
+        /// </summary>
+        public string Name { get; set; } = string.Empty;
+    }
+}

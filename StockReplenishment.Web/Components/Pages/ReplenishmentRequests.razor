@@ -1,0 +1,1023 @@
+﻿@page "/replenishment-requests"
+
+@using StockReplenishment.Web.Services
+@using StockReplenishment.Web.Components.Pages
+
+@inject ApiService Api
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Replenishment Requests</PageTitle>
+
+@* Main container for replenishment request management. *@
+<MudContainer MaxWidth="MaxWidth.ExtraExtraLarge"
+              Class="pa-4 mt-4"
+              Style="padding-top: 40px !important;">
+
+    @* Page heading and action to create a new replenishment request. *@
+    <MudStack Row="true" AlignItems="AlignItems.Center"
+              Justify="Justify.SpaceBetween" Class="mb-4">
+
+        <MudText Typo="Typo.h5">
+            Replenishment Requests
+        </MudText>
+
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="OpenAddDialog">
+            Add Request
+        </MudButton>
+
+    </MudStack>
+
+    @* Display loading status while requests are being retrieved. *@
+    @if (isLoading)
+    {
+        <MudProgressLinear Indeterminate="true"
+                           Color="Color.Primary" />
+    }
+    @* Display an informational message when no requests exist. *@
+    else if (requests == null || requests.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">
+            No replenishment requests found.
+        </MudAlert>
+    }
+    else
+    {
+        @* Provide search and filter options for replenishment requests. *@
+        <MudPaper Class="pa-4 mb-4" Elevation="1">
+            <MudGrid Spacing="2">
+
+                @* Search requests using their request number. *@
+                <MudItem xs="12" md="4">
+                    <MudTextField T="string"
+                                  @bind-Value="searchText"
+                                  Label="Search Request Number"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  Immediate="true"
+                                  Clearable="true" />
+                </MudItem>
+
+                @* Filter requests based on their current workflow status. *@
+                <MudItem xs="12" md="3">
+                    <MudSelect T="string"
+                               @bind-Value="selectedStatus"
+                               Label="Filter by Status"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense">
+                        <MudSelectItem Value="@("All")">All Status</MudSelectItem>
+                        <MudSelectItem Value="@("Draft")">Draft</MudSelectItem>
+                        <MudSelectItem Value="@("Submitted")">Submitted</MudSelectItem>
+                        <MudSelectItem Value="@("Approved")">Approved</MudSelectItem>
+                        <MudSelectItem Value="@("Rejected")">Rejected</MudSelectItem>
+                        <MudSelectItem Value="@("Fulfilled")">Fulfilled</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                @* Filter requests based on their assigned priority. *@
+                <MudItem xs="12" md="3">
+                    <MudSelect T="string"
+                               @bind-Value="selectedPriority"
+                               Label="Filter by Priority"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense">
+                        <MudSelectItem Value="@("All")">All Priorities</MudSelectItem>
+                        <MudSelectItem Value="@("Low")">Low</MudSelectItem>
+                        <MudSelectItem Value="@("Normal")">Normal</MudSelectItem>
+                        <MudSelectItem Value="@("Urgent")">Urgent</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                @* Reset the search text and selected filters. *@
+                <MudItem xs="12" md="2">
+                    <div style="display:flex; align-items:center; height:100%;">
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Secondary"
+                                   FullWidth="true"
+                                   Style="height:40px;"
+                                   OnClick="ClearFilters">
+                            Clear Filters
+                        </MudButton>
+                    </div>
+                </MudItem>
+
+            </MudGrid>
+        </MudPaper>
+
+        @* Display replenishment requests and their available actions. *@
+        <MudTable Items="@FilteredRequests"
+                  Hover="true"
+                  Dense="true"
+                  Striped="true"
+                  Bordered="true">
+
+            <HeaderContent>
+                <MudTh>ID</MudTh>
+                <MudTh>Request Number</MudTh>
+                <MudTh>Location</MudTh>
+                <MudTh>Priority</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Validation</MudTh>
+                <MudTh>Created At</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+
+            @* Bind each table row to an individual replenishment request. *@
+            <RowTemplate Context="item">
+
+                <MudTd>@item.Id</MudTd>
+
+                <MudTd>
+                    <MudText Typo="Typo.body2">
+                        @item.RequestNumber
+                    </MudText>
+                </MudTd>
+
+                <MudTd>@item.StockLocationName</MudTd>
+
+                @* Display priority using a colour-coded chip. *@
+                <MudTd>
+                    <MudChip T="string"
+                             Size="Size.Small"
+                             Color="@GetPriorityColor(item.Priority)">
+                        @item.Priority
+                    </MudChip>
+                </MudTd>
+
+                @* Display workflow status using a colour-coded chip. *@
+                <MudTd>
+                    <MudChip T="string"
+                             Size="Size.Small"
+                             Color="@GetStatusColor(item.Status)">
+                        @item.Status
+                    </MudChip>
+                </MudTd>
+
+                <MudTd>
+                    @item.ValidationStatus
+                </MudTd>
+
+                <MudTd>
+                    @item.CreatedAt.ToString("dd-MMM-yyyy")
+                </MudTd>
+
+                @* Show actions according to the current request status. *@
+                <MudTd>
+                    <MudStack Row="true" Spacing="1">
+
+                        @* Open the selected request's details. *@
+                        <MudButton Size="Size.Small"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Info"
+                                   OnClick="@(() => ViewRequest(item.Id))">
+                            View
+                        </MudButton>
+
+                        @* Draft requests can be edited, deleted or submitted. *@
+                        @if (item.Status == "Draft")
+                        {
+                            <MudButton Size="Size.Small"
+                                       Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       OnClick="@(() => EditRequest(item.Id))">
+                                Edit
+                            </MudButton>
+
+                            <MudButton Size="Size.Small"
+                                       Variant="Variant.Outlined"
+                                       Color="Color.Error"
+                                       OnClick="@(() => DeleteRequest(item.Id))">
+                                Delete
+                            </MudButton>
+
+                            <MudButton Size="Size.Small"
+                                       Variant="Variant.Filled"
+                                       Color="Color.Info"
+                                       Disabled="@isProcessing"
+                                       OnClick="@(() => SubmitRequest(item.Id))">
+                                Submit
+                            </MudButton>
+                        }
+
+                        @* Submitted requests can be validated, approved or rejected. *@
+                        @if (item.Status == "Submitted")
+                        {
+                            <MudButton Size="Size.Small"
+                                       Variant="Variant.Filled"
+                                       Color="Color.Warning"
+                                       Disabled="@isProcessing"
+                                       OnClick="@(() => ValidateRequest(item.Id))">
+                                Validate
+                            </MudButton>
+
+                            @* Approval is available only after successful validation. *@
+                            @if (item.ValidationStatus == "Completed")
+                            {
+                                <MudButton Size="Size.Small"
+                                           Variant="Variant.Filled"
+                                           Color="Color.Success"
+                                           Disabled="@isProcessing"
+                                           OnClick="@(() => ApproveRequest(item.Id))">
+                                    Approve
+                                </MudButton>
+                            }
+
+                            <MudButton Size="Size.Small"
+                                       Variant="Variant.Outlined"
+                                       Color="Color.Error"
+                                       OnClick="@(() => StartReject(item.Id))">
+                                Reject
+                            </MudButton>
+                        }
+
+                        @* Approved requests can proceed to fulfillment. *@
+                        @if (item.Status == "Approved")
+                        {
+                            <MudButton Size="Size.Small"
+                                       Variant="Variant.Filled"
+                                       Color="Color.Success"
+                                       Disabled="@isProcessing"
+                                       OnClick="@(() => FulfillRequest(item.Id))">
+                                Fulfill
+                            </MudButton>
+                        }
+
+                    </MudStack>
+
+                    @* Display the rejection form for the selected request. *@
+                    @if (rejectingRequestId == item.Id)
+                    {
+                        <MudPaper Class="pa-3 mt-2" Elevation="1">
+
+                            <MudText Typo="Typo.subtitle2">
+                                Rejection Reason
+                            </MudText>
+
+                            @* Capture the reason for rejecting the request. *@
+                            <MudTextField @bind-Value="rejectReason"
+                                          Placeholder="Enter rejection reason"
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Lines="2" />
+
+                            <MudStack Row="true" Class="mt-2">
+
+                                @* Submit the rejection with the entered reason. *@
+                                <MudButton Size="Size.Small"
+                                           Color="Color.Error"
+                                           Variant="Variant.Filled"
+                                           Disabled="@isProcessing"
+                                           OnClick="@(() => ConfirmReject(item.Id))">
+                                    Confirm Reject
+                                </MudButton>
+
+                                @* Close the rejection form without changing the request. *@
+                                <MudButton Size="Size.Small"
+                                           Color="Color.Default"
+                                           Variant="Variant.Text"
+                                           OnClick="CancelReject">
+                                    Cancel
+                                </MudButton>
+
+                            </MudStack>
+
+                        </MudPaper>
+                    }
+
+                </MudTd>
+
+            </RowTemplate>
+
+        </MudTable>
+    }
+
+    @* Display detailed information when a request is selected. *@
+    @if (selectedRequest != null)
+    {
+        <MudPaper Class="pa-4 mt-4" Elevation="2">
+
+            <MudStack Row="true"
+                      Justify="Justify.SpaceBetween"
+                      AlignItems="AlignItems.Center">
+
+                <MudText Typo="Typo.h6">
+                    Request Details - @selectedRequest.RequestNumber
+                </MudText>
+
+                @* Close the request details panel. *@
+                <MudIconButton Icon="@Icons.Material.Filled.Close"
+                               Color="Color.Error"
+                               OnClick="CloseDetails" />
+
+            </MudStack>
+
+            <MudDivider Class="my-3" />
+
+            @* Display the selected request's main information. *@
+            <MudGrid>
+
+                <MudItem xs="12" sm="6">
+                    <MudText>
+                        <b>Location:</b> @selectedRequest.StockLocationName
+                    </MudText>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudText>
+                        <b>Priority:</b> @selectedRequest.Priority
+                    </MudText>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudText>
+                        <b>Status:</b> @selectedRequest.Status
+                    </MudText>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudText>
+                        <b>Validation:</b> @selectedRequest.ValidationStatus
+                    </MudText>
+                </MudItem>
+
+                @* Display validation information when available. *@
+                @if (!string.IsNullOrWhiteSpace(selectedRequest.ValidationMessage))
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Info">
+                            @selectedRequest.ValidationMessage
+                        </MudAlert>
+                    </MudItem>
+                }
+
+                @* Display the rejection reason when the request was rejected. *@
+                @if (!string.IsNullOrWhiteSpace(selectedRequest.RejectionReason))
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Error">
+                            Rejection Reason: @selectedRequest.RejectionReason
+                        </MudAlert>
+                    </MudItem>
+                }
+
+            </MudGrid>
+
+            <MudText Typo="Typo.subtitle1" Class="mt-4 mb-2">
+                Request Items
+            </MudText>
+
+            @* Display individual items included in the selected request. *@
+            <MudTable Items="@selectedRequest.Items"
+                      Dense="true"
+                      Bordered="true"
+                      Striped="true">
+
+                <HeaderContent>
+                    <MudTh>Article Number</MudTh>
+                    <MudTh>Description</MudTh>
+                    <MudTh>Requested Quantity</MudTh>
+                    <MudTh>Fulfilled Quantity</MudTh>
+                </HeaderContent>
+
+                <RowTemplate Context="requestItem">
+                    <MudTd>@requestItem.ArticleNumber</MudTd>
+                    <MudTd>@requestItem.Description</MudTd>
+                    <MudTd>@requestItem.RequestedQuantity</MudTd>
+                    <MudTd>@requestItem.FulfilledQuantity</MudTd>
+                </RowTemplate>
+
+            </MudTable>
+
+        </MudPaper>
+    }
+
+</MudContainer>
+
+@code {
+
+    // Stores the replenishment requests retrieved from the API.
+    private List<RequestViewModel> requests = new();
+
+    // Holds the details of the currently selected request.
+    private RequestDetailsModel? selectedRequest;
+
+    // Tracks whether request data is currently loading or an action is executing.
+    private bool isLoading = true;
+    private bool isProcessing = false;
+
+    // Tracks the request currently being rejected and its rejection reason.
+    private int? rejectingRequestId;
+    private string rejectReason = string.Empty;
+
+    /// <summary>
+    /// Initializes the page and retrieves the replenishment requests.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRequests();
+    }
+
+    /// <summary>
+    /// Retrieves replenishment requests from the API
+    /// and updates the request list displayed on the page.
+    /// </summary>
+    private async Task LoadRequests()
+    {
+        try
+        {
+            // Show the loading indicator while retrieving request data.
+            isLoading = true;
+
+            // Retrieve the paginated replenishment request response.
+            var response =
+                await Api.GetAsync<RequestListResponse>(
+                    "api/ReplenishmentRequests");
+
+            // Use an empty list if the API response or its data is null.
+            requests = response?.Data ?? new List<RequestViewModel>();
+        }
+        catch (Exception ex)
+        {
+            // Notify the user if request retrieval fails.
+            Snackbar.Add(
+                $"Failed to load requests: {ex.Message}",
+                Severity.Error);
+        }
+        finally
+        {
+            // Hide the loading indicator after the operation completes.
+            isLoading = false;
+        }
+    }
+
+    /// <summary>
+    /// Opens the dialog for creating a new replenishment request.
+    /// Refreshes the request list when the dialog closes successfully.
+    /// </summary>
+    private async Task OpenAddDialog()
+    {
+        // Configure the dialog size and keyboard close behaviour.
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+
+        // Open the new replenishment request dialog.
+        var dialog = await DialogService.ShowAsync<AddReplenishmentRequestDialog>(
+            "Add Replenishment Request", options);
+
+        // Wait for the dialog to close and retrieve its result.
+        var result = await dialog.Result;
+
+        // Refresh the list only when the dialog was not cancelled.
+        if (result != null && !result.Canceled)
+        {
+            await LoadRequests();
+        }
+    }
+
+    /// <summary>
+    /// Retrieves and displays the details of the selected request.
+    /// </summary>
+    /// <param name="id">The unique ID of the replenishment request.</param>
+    private async Task ViewRequest(int id)
+    {
+        try
+        {
+            // Retrieve the complete request details using its ID.
+            selectedRequest =
+                await Api.GetAsync<RequestDetailsModel>(
+                    $"api/ReplenishmentRequests/{id}");
+
+            // Notify the user if the requested record does not exist.
+            if (selectedRequest == null)
+            {
+                Snackbar.Add("Request details not found.", Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Display an error if the request details cannot be retrieved.
+            Snackbar.Add(
+                $"Failed to load request: {ex.Message}",
+                Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Closes the selected request details panel.
+    /// </summary>
+    private void CloseDetails()
+    {
+        selectedRequest = null;
+    }
+
+    /// <summary>
+    /// Opens the edit dialog for an existing draft request.
+    /// </summary>
+    /// <param name="id">The unique ID of the request to edit.</param>
+    private async Task EditRequest(int id)
+    {
+        try
+        {
+            // Retrieve the complete request before opening the edit dialog.
+            var details =
+                await Api.GetAsync<RequestDetailsModel>(
+                    $"api/ReplenishmentRequests/{id}");
+
+            // Stop the operation if the request cannot be found.
+            if (details == null)
+            {
+                Snackbar.Add("Request not found.", Severity.Error);
+                return;
+            }
+
+            // Pass the existing request information to the edit dialog.
+            var parameters = new DialogParameters
+            {
+                ["Id"] = details.Id,
+                ["Priority"] = details.Priority,
+
+                // Create a separate item list for editing the request.
+                ["Items"] = details.Items.Select(x =>
+                    new EditReplenishmentRequestDialog.RequestItemModel
+                    {
+                        ArticleNumber = x.ArticleNumber,
+                        Description = x.Description,
+                        RequestedQuantity = x.RequestedQuantity
+                    }).ToList()
+            };
+
+            // Configure the edit dialog options.
+            var options = new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            };
+
+            // Open the edit replenishment request dialog.
+            var dialog = await DialogService.ShowAsync<EditReplenishmentRequestDialog>(
+                "Edit Replenishment Request", parameters, options);
+
+            // Wait for the dialog result.
+            var result = await dialog.Result;
+
+            // Refresh the request list after a successful update.
+            if (result != null && !result.Canceled)
+            {
+                await LoadRequests();
+            }
+        }
+        catch (Exception ex)
+        {
+            // Notify the user if the edit operation fails.
+            Snackbar.Add(
+                $"Failed to edit request: {ex.Message}",
+                Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Deletes a draft replenishment request and refreshes the request list.
+    /// </summary>
+    /// <param name="id">The unique ID of the request to delete.</param>
+    private async Task DeleteRequest(int id)
+    {
+        try
+        {
+            // Prevent multiple operations from running simultaneously.
+            isProcessing = true;
+
+            // Send a DELETE request to remove the selected replenishment request.
+            var success = await Api.DeleteAsync(
+                $"api/ReplenishmentRequests/{id}");
+
+            if (success)
+            {
+                // Notify the user after successful deletion.
+                Snackbar.Add(
+                    "Request deleted successfully.",
+                    Severity.Success);
+
+                // Refresh the request list to reflect the deletion.
+                await LoadRequests();
+
+                // Close the details panel if it belongs to the deleted request.
+                if (selectedRequest?.Id == id)
+                {
+                    selectedRequest = null;
+                }
+            }
+            else
+            {
+                // Display an error when the request cannot be deleted.
+                Snackbar.Add(
+                    "Unable to delete request. Only Draft requests can be deleted.",
+                    Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Display any unexpected error during deletion.
+            Snackbar.Add(
+                $"Error deleting request: {ex.Message}",
+                Severity.Error);
+        }
+        finally
+        {
+            // Allow further operations after deletion completes.
+            isProcessing = false;
+        }
+    }
+
+    /// <summary>
+    /// Submits a draft request for further processing.
+    /// </summary>
+    /// <param name="id">The unique ID of the request to submit.</param>
+    private async Task SubmitRequest(int id)
+    {
+        await ExecuteWorkflowAction(
+            id,
+            "submit",
+            "Request submitted successfully.");
+    }
+
+    /// <summary>
+    /// Validates a submitted request against available stock.
+    /// </summary>
+    /// <param name="id">The unique ID of the request to validate.</param>
+    private async Task ValidateRequest(int id)
+    {
+        await ExecuteWorkflowAction(
+            id,
+            "validate",
+            "Request validation completed.");
+    }
+
+    /// <summary>
+    /// Approves a successfully validated replenishment request.
+    /// </summary>
+    /// <param name="id">The unique ID of the request to approve.</param>
+    private async Task ApproveRequest(int id)
+    {
+        await ExecuteWorkflowAction(
+            id,
+            "approve",
+            "Request approved successfully.");
+    }
+
+    /// <summary>
+    /// Opens the rejection form for the selected request
+    /// and clears any previously entered rejection reason.
+    /// </summary>
+    /// <param name="id">The unique ID of the request to reject.</param>
+    private void StartReject(int id)
+    {
+        rejectingRequestId = id;
+        rejectReason = string.Empty;
+    }
+
+    /// <summary>
+    /// Validates the rejection reason and sends the rejection request to the API.
+    /// </summary>
+    /// <param name="id">The unique ID of the request to reject.</param>
+    private async Task ConfirmReject(int id)
+    {
+        // A rejection reason is required before submitting the operation.
+        if (string.IsNullOrWhiteSpace(rejectReason))
+        {
+            Snackbar.Add(
+                "Please enter a rejection reason.",
+                Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            // Prevent other workflow operations while rejection is processing.
+            isProcessing = true;
+
+            // Send the rejection reason to the request rejection endpoint.
+            var success = await Api.PostAsync(
+                $"api/ReplenishmentRequests/{id}/reject",
+                rejectReason.Trim());
+
+            if (success)
+            {
+                // Notify the user after successful rejection.
+                Snackbar.Add(
+                    "Request rejected successfully.",
+                    Severity.Success);
+
+                // Clear the rejection form and refresh the request list.
+                CancelReject();
+                await LoadRequests();
+            }
+            else
+            {
+                // Notify the user if the API rejects the operation.
+                Snackbar.Add(
+                    "Unable to reject request.",
+                    Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Display unexpected errors returned during rejection.
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            // Re-enable workflow actions after the operation completes.
+            isProcessing = false;
+        }
+    }
+
+    /// <summary>
+    /// Cancels the rejection operation and clears its temporary values.
+    /// </summary>
+    private void CancelReject()
+    {
+        rejectingRequestId = null;
+        rejectReason = string.Empty;
+    }
+
+    /// <summary>
+    /// Fulfills an approved request and updates the associated stock quantities.
+    /// </summary>
+    /// <param name="id">The unique ID of the request to fulfill.</param>
+    private async Task FulfillRequest(int id)
+    {
+        await ExecuteWorkflowAction(
+            id,
+            "fulfill",
+            "Request fulfilled successfully. Stock has been updated.");
+    }
+
+    /// <summary>
+    /// Executes a replenishment request workflow action through the API.
+    /// Refreshes the request list after the operation.
+    /// </summary>
+    /// <param name="id">The unique ID of the replenishment request.</param>
+    /// <param name="action">The workflow action to execute.</param>
+    /// <param name="successMessage">The message displayed after successful execution.</param>
+    private async Task ExecuteWorkflowAction(
+        int id,
+        string action,
+        string successMessage)
+    {
+        try
+        {
+            // Prevent multiple workflow operations from running simultaneously.
+            isProcessing = true;
+
+            // Send the requested workflow action to the corresponding API endpoint.
+            var success = await Api.PostAsync(
+                $"api/ReplenishmentRequests/{id}/{action}",
+                new { });
+
+            if (success)
+            {
+                // Display the success message returned for the selected action.
+                Snackbar.Add(successMessage, Severity.Success);
+
+                // Refresh the request list to display the updated status.
+                await LoadRequests();
+
+                // Close the details panel if it belongs to the processed request.
+                if (selectedRequest?.Id == id)
+                {
+                    selectedRequest = null;
+                }
+            }
+            else
+            {
+                // Notify the user if the workflow action cannot be completed.
+                Snackbar.Add(
+                    $"Unable to {action} request. Please check its current status and validation.",
+                    Severity.Error);
+
+                // Reload the list to display the latest request status.
+                await LoadRequests();
+            }
+        }
+        catch (Exception ex)
+        {
+            // Display unexpected errors during workflow processing.
+            Snackbar.Add(
+                $"Error while processing request: {ex.Message}",
+                Severity.Error);
+        }
+        finally
+        {
+            // Re-enable workflow actions after processing finishes.
+            isProcessing = false;
+        }
+    }
+
+    /// <summary>
+    /// Returns a colour based on the priority assigned to a request.
+    /// </summary>
+    /// <param name="priority">The request priority.</param>
+    /// <returns>The corresponding MudBlazor colour.</returns>
+    private Color GetPriorityColor(string priority)
+    {
+        return priority switch
+        {
+            "Urgent" => Color.Error,
+            "Normal" => Color.Info,
+            "Low" => Color.Success,
+            _ => Color.Default
+        };
+    }
+
+    /// <summary>
+    /// Returns a colour based on the current request status.
+    /// </summary>
+    /// <param name="status">The current request status.</param>
+    /// <returns>The corresponding MudBlazor colour.</returns>
+    private Color GetStatusColor(string status)
+    {
+        return status switch
+        {
+            "Draft" => Color.Default,
+            "Submitted" => Color.Info,
+            "Approved" => Color.Success,
+            "Rejected" => Color.Error,
+            "Fulfilled" => Color.Success,
+            _ => Color.Default
+        };
+    }
+
+    // Stores the values selected in the search and filter controls.
+    private string searchText = string.Empty;
+    private string selectedStatus = "All";
+    private string selectedPriority = "All";
+
+    /// <summary>
+    /// Returns requests matching the entered request number,
+    /// selected status and selected priority.
+    /// </summary>
+    private IEnumerable<RequestViewModel> FilteredRequests =>
+        requests.Where(r =>
+            (string.IsNullOrWhiteSpace(searchText) ||
+             r.RequestNumber.Contains(
+                 searchText,
+                 StringComparison.OrdinalIgnoreCase))
+
+            && (selectedStatus == "All" ||
+                r.Status == selectedStatus)
+
+            && (selectedPriority == "All" ||
+                r.Priority == selectedPriority)
+        );
+
+    /// <summary>
+    /// Resets the search text and both filter selections.
+    /// </summary>
+    private void ClearFilters()
+    {
+        searchText = string.Empty;
+        selectedStatus = "All";
+        selectedPriority = "All";
+    }
+
+    /// <summary>
+    /// Represents the paginated response returned by the requests API.
+    /// </summary>
+    public class RequestListResponse
+    {
+        /// <summary>
+        /// Gets or sets the list of replenishment requests returned by the API.
+        /// </summary>
+        public List<RequestViewModel> Data { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Represents the summary information of a replenishment request
+    /// displayed in the main requests table.
+    /// </summary>
+    public class RequestViewModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the request.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the unique request number.
+        /// </summary>
+        public string RequestNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the associated stock location.
+        /// </summary>
+        public string StockLocationName { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the priority assigned to the request.
+        /// </summary>
+        public string Priority { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the current workflow status of the request.
+        /// </summary>
+        public string Status { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the stock validation status of the request.
+        /// </summary>
+        public string ValidationStatus { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the date and time when the request was created.
+        /// </summary>
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>
+    /// Represents the complete details of a replenishment request,
+    /// including its validation information and requested items.
+    /// </summary>
+    public class RequestDetailsModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the request.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the unique request number.
+        /// </summary>
+        public string RequestNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the associated stock location.
+        /// </summary>
+        public string StockLocationName { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the priority assigned to the request.
+        /// </summary>
+        public string Priority { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the current workflow status of the request.
+        /// </summary>
+        public string Status { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the stock validation status of the request.
+        /// </summary>
+        public string ValidationStatus { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the validation message, if available.
+        /// </summary>
+        public string? ValidationMessage { get; set; }
+
+        /// <summary>
+        /// Gets or sets the rejection reason, if the request was rejected.
+        /// </summary>
+        public string? RejectionReason { get; set; }
+
+        /// <summary>
+        /// Gets or sets the items included in the replenishment request.
+        /// </summary>
+        public List<RequestItemModel> Items { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Represents an individual stock item included in a replenishment request.
+    /// </summary>
+    public class RequestItemModel
+    {
+        /// <summary>
+        /// Gets or sets the article number of the requested stock item.
+        /// </summary>
+        public string ArticleNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the description of the requested stock item.
+        /// </summary>
+        public string Description { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the quantity requested for the stock item.
+        /// </summary>
+        public int RequestedQuantity { get; set; }
+
+        /// <summary>
+        /// Gets or sets the quantity fulfilled for the stock item, if available.
+        /// </summary>
+        public int? FulfilledQuantity { get; set; }
+    }
+}

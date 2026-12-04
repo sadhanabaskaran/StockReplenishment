@@ -1,0 +1,458 @@
+﻿@page "/stock-items"
+
+@using StockReplenishment.Web.Services
+
+@inject ApiService Api
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Stock Items</PageTitle>
+
+@* Page heading and action to add a new stock item. *@
+<MudPaper Class="pa-4 mb-4"
+          Elevation="0"
+          Style="margin-top: 45px;">
+
+    <MudGrid AlignItems="AlignItems.Center">
+
+        <MudItem xs="12" sm="8">
+            <MudText Typo="Typo.h5">
+                Stock Items
+            </MudText>
+        </MudItem>
+
+        <MudItem xs="12" sm="4" Class="d-flex justify-end">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="@OpenAddDialog">
+                Add Stock Item
+            </MudButton>
+        </MudItem>
+
+    </MudGrid>
+</MudPaper>
+
+@* Display a loading indicator while stock items are being retrieved. *@
+@if (items == null)
+{
+    <MudProgressCircular Indeterminate="true"
+                         Color="Color.Primary" />
+}
+else
+{
+    @* Search and filter options for stock items. *@
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+
+        <MudGrid Spacing="2" AlignItems="AlignItems.Center">
+
+            @* Search stock items by article number or description. *@
+            <MudItem xs="12" md="4">
+                <MudTextField T="string"
+                              @bind-Value="searchText"
+                              Label="Search Stock Items"
+                              Placeholder="Article Number or Description"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              Clearable="true" />
+            </MudItem>
+
+            @* Filter stock items by their assigned stock location. *@
+            <MudItem xs="12" md="3">
+                <MudSelect T="string"
+                           @bind-Value="selectedLocationId"
+                           Label="Filter by Location"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense">
+
+                    <MudSelectItem Value="@("All")">
+                        All Locations
+                    </MudSelectItem>
+
+                    @* Populate the location dropdown using the retrieved locations. *@
+                    @if (locations != null)
+                    {
+                        @foreach (var location in locations)
+                        {
+                            <MudSelectItem Value="@location.Id.ToString()">
+                                @location.Name
+                            </MudSelectItem>
+                        }
+                    }
+
+                </MudSelect>
+            </MudItem>
+
+            @* Filter stock items based on their available quantity. *@
+            <MudItem xs="12" md="3">
+                <MudSelect T="string"
+                           @bind-Value="selectedStockStatus"
+                           Label="Filter by Stock Status"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense">
+
+                    <MudSelectItem Value="@("All")">
+                        All Status
+                    </MudSelectItem>
+
+                    <MudSelectItem Value="@("Available")">
+                        Available
+                    </MudSelectItem>
+
+                    <MudSelectItem Value="@("Low Stock")">
+                        Low Stock
+                    </MudSelectItem>
+
+                    <MudSelectItem Value="@("Out of Stock")">
+                        Out of Stock
+                    </MudSelectItem>
+
+                </MudSelect>
+            </MudItem>
+
+            @* Reset the search text and all selected filters. *@
+            <MudItem xs="12" md="2">
+                <div style="display:flex; align-items:center; height:100%;">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Secondary"
+                               FullWidth="true"
+                               Style="height:40px;"
+                               OnClick="ClearFilters">
+                        Clear Filters
+                    </MudButton>
+                </div>
+            </MudItem>
+
+        </MudGrid>
+    </MudPaper>
+
+    @* Display an informational message when no stock items are available. *@
+    @if (items.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">
+            No stock items found.
+        </MudAlert>
+    }
+    else
+    {
+        @* Display stock item details with the applied search and filters. *@
+        <MudTable Items="@FilteredItems"
+                  Hover="true"
+                  Striped="true"
+                  Bordered="true">
+
+            <HeaderContent>
+                <MudTh>ID</MudTh>
+                <MudTh>Location ID</MudTh>
+                <MudTh>Article Number</MudTh>
+                <MudTh>Description</MudTh>
+                <MudTh>Available Quantity</MudTh>
+                <MudTh>Stock Status</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+
+            @* Bind each table row to an individual stock item. *@
+            <RowTemplate>
+
+                <MudTd DataLabel="ID">
+                    @context.Id
+                </MudTd>
+
+                <MudTd DataLabel="Location ID">
+                    @context.StockLocationId
+                </MudTd>
+
+                <MudTd DataLabel="Article Number">
+                    @context.ArticleNumber
+                </MudTd>
+
+                <MudTd DataLabel="Description">
+                    @context.Description
+                </MudTd>
+
+                <MudTd DataLabel="Available Quantity">
+                    @context.AvailableQuantity
+                </MudTd>
+
+                @* Determine the stock status based on the available quantity. *@
+                <MudTd DataLabel="Stock Status">
+                    @if (context.AvailableQuantity == 0)
+                    {
+                        <MudChip T="string" Color="Color.Error" Size="Size.Small">
+                            Out of Stock
+                        </MudChip>
+                    }
+                    else if (context.AvailableQuantity <= 10)
+                    {
+                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">
+                            Low Stock
+                        </MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">
+                            Available
+                        </MudChip>
+                    }
+                </MudTd>
+
+                @* Provide options to edit or delete the selected stock item. *@
+                <MudTd DataLabel="Actions">
+
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               OnClick="@(() => OpenEditDialog(context))">
+                        Edit
+                    </MudButton>
+
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Error"
+                               Class="ml-2"
+                               OnClick="@(() => DeleteItem(context))">
+                        Delete
+                    </MudButton>
+
+                </MudTd>
+
+            </RowTemplate>
+
+            @* Display a message when no records match the selected filters. *@
+            <NoRecordsContent>
+                <MudText Class="pa-4" Color="Color.Secondary">
+                    No stock items match the selected filters.
+                </MudText>
+            </NoRecordsContent>
+
+        </MudTable>
+    }
+}
+
+@code {
+
+    // Stores all stock items retrieved from the API.
+    private List<StockItemViewModel>? items;
+
+    // Stores stock locations retrieved from the API.
+    private List<StockLocationViewModel>? locations;
+
+    // Holds the current search text and selected filter values.
+    private string searchText = string.Empty;
+    private string selectedLocationId = "All";
+    private string selectedStockStatus = "All";
+
+    /// <summary>
+    /// Returns stock items matching the entered search text,
+    /// selected stock location and stock availability status.
+    /// </summary>
+    private IEnumerable<StockItemViewModel> FilteredItems =>
+        (items ?? new List<StockItemViewModel>())
+        .Where(item =>
+            // Match the search text against the article number or description.
+            (string.IsNullOrWhiteSpace(searchText) ||
+             item.ArticleNumber.Contains(
+                 searchText, StringComparison.OrdinalIgnoreCase) ||
+             item.Description.Contains(
+                 searchText, StringComparison.OrdinalIgnoreCase))
+
+            // Include all locations or only the selected stock location.
+            && (selectedLocationId == "All" ||
+                item.StockLocationId.ToString() == selectedLocationId)
+
+            // Apply the selected stock availability condition.
+            && (selectedStockStatus == "All" ||
+                (selectedStockStatus == "Available" &&
+                 item.AvailableQuantity > 10) ||
+                (selectedStockStatus == "Low Stock" &&
+                 item.AvailableQuantity > 0 &&
+                 item.AvailableQuantity <= 10) ||
+                (selectedStockStatus == "Out of Stock" &&
+                 item.AvailableQuantity == 0))
+        );
+
+    /// <summary>
+    /// Initializes the page by loading stock items and stock locations.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadItems();
+        await LoadLocations();
+    }
+
+    /// <summary>
+    /// Retrieves all stock items from the API.
+    /// </summary>
+    private async Task LoadItems()
+    {
+        items = await Api.GetAsync<List<StockItemViewModel>>(
+            "api/StockItems");
+    }
+
+    /// <summary>
+    /// Retrieves all stock locations from the API
+    /// for the location filter dropdown.
+    /// </summary>
+    private async Task LoadLocations()
+    {
+        locations = await Api.GetAsync<List<StockLocationViewModel>>(
+            "api/StockLocations");
+    }
+
+    /// <summary>
+    /// Clears the search text and resets all filters to their default values.
+    /// </summary>
+    private void ClearFilters()
+    {
+        searchText = string.Empty;
+        selectedLocationId = "All";
+        selectedStockStatus = "All";
+    }
+
+    /// <summary>
+    /// Opens the dialog for adding a new stock item.
+    /// Refreshes the stock item list after successful creation.
+    /// </summary>
+    private async Task OpenAddDialog()
+    {
+        // Configure the dialog size and keyboard close behaviour.
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        // Open the add stock item dialog.
+        var dialog = await DialogService.ShowAsync<AddStockItemDialog>(
+            "Add Stock Item", options);
+
+        // Wait for the dialog to close and retrieve its result.
+        var result = await dialog.Result;
+
+        // Refresh the table only when the dialog was not cancelled.
+        if (result != null && !result.Canceled)
+        {
+            await LoadItems();
+        }
+    }
+
+    /// <summary>
+    /// Opens the edit dialog with the existing details of the selected stock item.
+    /// Refreshes the stock item list after a successful update.
+    /// </summary>
+    /// <param name="item">The stock item selected for editing.</param>
+    private async Task OpenEditDialog(StockItemViewModel item)
+    {
+        // Pass the existing stock item values to the edit dialog.
+        var parameters = new DialogParameters<EditStockItemDialog>
+        {
+            { x => x.Id, item.Id },
+            { x => x.StockLocationId, item.StockLocationId },
+            { x => x.ArticleNumber, item.ArticleNumber },
+            { x => x.Description, item.Description },
+            { x => x.AvailableQuantity, item.AvailableQuantity }
+        };
+
+        // Configure the edit dialog options.
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        // Open the edit stock item dialog with the selected item details.
+        var dialog = await DialogService.ShowAsync<EditStockItemDialog>(
+            "Edit Stock Item", parameters, options);
+
+        // Wait for the dialog result.
+        var result = await dialog.Result;
+
+        // Refresh the table only when the dialog was not cancelled.
+        if (result != null && !result.Canceled)
+        {
+            await LoadItems();
+        }
+    }
+
+    /// <summary>
+    /// Deletes the selected stock item using its unique ID.
+    /// Displays the operation result and refreshes the stock item list.
+    /// </summary>
+    /// <param name="item">The stock item selected for deletion.</param>
+    private async Task DeleteItem(StockItemViewModel item)
+    {
+        // Send a DELETE request to remove the selected stock item.
+        var response = await Api.DeleteAsync(
+            $"api/StockItems/{item.Id}");
+
+        if (response)
+        {
+            // Notify the user after successful deletion.
+            Snackbar.Add(
+                "Stock item deleted successfully.",
+                Severity.Success);
+
+            // Refresh the stock item list after deletion.
+            await LoadItems();
+        }
+        else
+        {
+            // Display an error if the stock item cannot be deleted.
+            Snackbar.Add(
+                "Unable to delete stock item.",
+                Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Represents stock item information returned by the stock items API.
+    /// </summary>
+    public class StockItemViewModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the stock item.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the ID of the stock location associated with the item.
+        /// </summary>
+        public int StockLocationId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the article number of the stock item.
+        /// </summary>
+        public string ArticleNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the description of the stock item.
+        /// </summary>
+        public string Description { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the currently available quantity of the stock item.
+        /// </summary>
+        public int AvailableQuantity { get; set; }
+    }
+
+    /// <summary>
+    /// Represents stock location information returned by the stock locations API.
+    /// </summary>
+    public class StockLocationViewModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the stock location.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the name of the stock location.
+        /// </summary>
+        public string Name { get; set; } = string.Empty;
+    }
+}

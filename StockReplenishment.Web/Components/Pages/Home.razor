@@ -1,0 +1,659 @@
+﻿@page "/"
+
+@using StockReplenishment.Web.Services
+
+@inject ApiService Api
+
+<PageTitle>Dashboard</PageTitle>
+
+@* Display the dashboard page title and welcome message. *@
+<MudText Typo="Typo.h4" Class="mb-4">
+    Stock Replenishment Dashboard
+</MudText>
+
+<MudText Typo="Typo.body1" Class="mb-4">
+    Welcome to the Stock Replenishment Management System.
+</MudText>
+
+@* Display a loading indicator while dashboard data is being retrieved. *@
+@if (isLoading)
+{
+    <MudProgressCircular Indeterminate="true"
+                         Color="Color.Primary" />
+}
+else
+{
+    @* Dashboard summary cards showing key system statistics. *@
+    <MudGrid>
+
+        @* Display the total number of stock locations. *@
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle2"
+                             Color="Color.Secondary">
+                        Stock Locations
+                    </MudText>
+
+                    <MudText Typo="Typo.h4"
+                             Color="Color.Primary">
+                        @totalLocations
+                    </MudText>
+
+                    <MudIcon Icon="@Icons.Material.Filled.LocationOn"
+                             Color="Color.Primary"
+                             Size="Size.Large" />
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        @* Display the total number of stock item records. *@
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle2"
+                             Color="Color.Secondary">
+                        Stock Items
+                    </MudText>
+
+                    <MudText Typo="Typo.h4"
+                             Color="Color.Success">
+                        @totalItems
+                    </MudText>
+
+                    <MudIcon Icon="@Icons.Material.Filled.Inventory"
+                             Color="Color.Success"
+                             Size="Size.Large" />
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        @* Display the number of requests that are not yet fulfilled or rejected. *@
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle2"
+                             Color="Color.Secondary">
+                        Pending Requests
+                    </MudText>
+
+                    <MudText Typo="Typo.h4"
+                             Color="Color.Warning">
+                        @pendingRequests
+                    </MudText>
+
+                    <MudIcon Icon="@Icons.Material.Filled.PendingActions"
+                             Color="Color.Warning"
+                             Size="Size.Large" />
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        @* Display the total number of fulfilled replenishment requests. *@
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle2"
+                             Color="Color.Secondary">
+                        Fulfilled Requests
+                    </MudText>
+
+                    <MudText Typo="Typo.h4"
+                             Color="Color.Info">
+                        @fulfilledRequests
+                    </MudText>
+
+                    <MudIcon Icon="@Icons.Material.Filled.TaskAlt"
+                             Color="Color.Info"
+                             Size="Size.Large" />
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+    </MudGrid>
+}
+
+@* Provide a brief description of the system's main capabilities. *@
+<MudPaper Class="pa-4 mt-6" Elevation="2">
+
+    <MudText Typo="Typo.h6" Class="mb-2">
+        System Overview
+    </MudText>
+
+    <MudText Typo="Typo.body2">
+        Manage stock locations, monitor inventory, create replenishment
+        requests and track the approval and fulfillment process.
+    </MudText>
+
+</MudPaper>
+
+@* Display the five most recent replenishment requests. *@
+<MudPaper Class="pa-4 mt-6" Elevation="2">
+
+    <MudText Typo="Typo.h6" Class="mb-4">
+        Recent Replenishment Requests
+    </MudText>
+
+    @* Show a loading indicator until the request data is available. *@
+    @if (isLoading)
+    {
+        <MudProgressCircular Indeterminate="true"
+                             Color="Color.Primary" />
+    }
+    @* Display an informational message when no requests are available. *@
+    else if (recentRequests == null || recentRequests.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">
+            No replenishment requests available.
+        </MudAlert>
+    }
+    else
+    {
+        @* Display recent request details in a tabular format. *@
+        <MudTable Items="recentRequests"
+                  Hover="true"
+                  Striped="true"
+                  Bordered="true">
+
+            <HeaderContent>
+                <MudTh>Request Number</MudTh>
+                <MudTh>Location</MudTh>
+                <MudTh>Priority</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Created Date</MudTh>
+            </HeaderContent>
+
+            @* Bind each table row to the corresponding request. *@
+            <RowTemplate>
+                <MudTd>@context.RequestNumber</MudTd>
+                <MudTd>@context.StockLocationName</MudTd>
+                <MudTd>@context.Priority</MudTd>
+                <MudTd>@context.Status</MudTd>
+                <MudTd>
+                    @context.CreatedAt.ToString("dd-MM-yyyy")
+                </MudTd>
+            </RowTemplate>
+
+        </MudTable>
+    }
+
+</MudPaper>
+
+@* Display inventory quantity and stock availability statistics. *@
+<MudPaper Class="pa-4 mt-6" Elevation="2">
+
+    <MudText Typo="Typo.h6" Class="mb-4">
+        Stock Inventory Summary
+    </MudText>
+
+    <MudGrid>
+
+        @* Display the combined available quantity across all stock items. *@
+        <MudItem xs="12" sm="4">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle2"
+                             Color="Color.Secondary">
+                        Total Available Stock
+                    </MudText>
+
+                    <MudText Typo="Typo.h4"
+                             Color="Color.Primary">
+                        @totalAvailableStock
+                    </MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        @* Display the number of items with a quantity between 1 and 10. *@
+        <MudItem xs="12" sm="4">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle2"
+                             Color="Color.Secondary">
+                        Low Stock Items
+                    </MudText>
+
+                    <MudText Typo="Typo.h4"
+                             Color="Color.Warning">
+                        @lowStockItems
+                    </MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        @* Display the number of items whose available quantity is zero. *@
+        <MudItem xs="12" sm="4">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle2"
+                             Color="Color.Secondary">
+                        Out of Stock Items
+                    </MudText>
+
+                    <MudText Typo="Typo.h4"
+                             Color="Color.Error">
+                        @outOfStockItems
+                    </MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+    </MudGrid>
+
+</MudPaper>
+
+@* Visualize the distribution of available, low and out-of-stock items. *@
+<MudPaper Class="pa-4 mt-6" Elevation="2">
+
+    <MudText Typo="Typo.h6" Class="mb-4">
+        Stock Status Overview
+    </MudText>
+
+    <div style="display:flex;
+        justify-content:center;
+        align-items:center;
+        gap:40px;
+        flex-wrap:wrap;">
+
+        @* Render a doughnut chart using SVG circles. *@
+        <svg width="240"
+             height="240"
+             viewBox="0 0 240 240">
+
+            @* Draw the background circle for the chart. *@
+            <circle cx="120"
+                    cy="120"
+                    r="85"
+                    fill="none"
+                    stroke="#e5e7eb"
+                    stroke-width="28" />
+
+            @* Green segment represents items with more than 10 units. *@
+            <circle cx="120"
+                    cy="120"
+                    r="85"
+                    fill="none"
+                    stroke="#16a34a"
+                    stroke-width="28"
+                    stroke-dasharray="@($"{AvailableDash} {ChartCircumference}")"
+                    stroke-dashoffset="0"
+                    transform="rotate(-90 120 120)" />
+
+            @* Orange segment represents items with quantities from 1 to 10. *@
+            <circle cx="120"
+                    cy="120"
+                    r="85"
+                    fill="none"
+                    stroke="#f59e0b"
+                    stroke-width="28"
+                    stroke-dasharray="@($"{LowStockDash} {ChartCircumference}")"
+                    stroke-dashoffset="@(-AvailableDash)"
+                    transform="rotate(-90 120 120)" />
+
+            @* Red segment represents items with zero available quantity. *@
+            <circle cx="120"
+                    cy="120"
+                    r="85"
+                    fill="none"
+                    stroke="#dc2626"
+                    stroke-width="28"
+                    stroke-dasharray="@($"{OutOfStockDash} {ChartCircumference}")"
+                    stroke-dashoffset="@(-(AvailableDash + LowStockDash))"
+                    transform="rotate(-90 120 120)" />
+
+            @* Display the total number of stock items in the chart centre. *@
+            <text x="120"
+                  y="115"
+                  text-anchor="middle"
+                  font-size="30"
+                  font-weight="bold"
+                  fill="currentColor">
+                @totalItems
+            </text>
+
+            <text x="120"
+                  y="140"
+                  text-anchor="middle"
+                  font-size="13"
+                  fill="currentColor">
+                Total Items
+            </text>
+
+        </svg>
+
+        @* Display the colour indicators and corresponding item counts. *@
+        <div style="min-width:200px;">
+
+            @* Legend entry for available stock. *@
+            <div class="mb-4">
+                <MudStack Row="true"
+                          AlignItems="AlignItems.Center"
+                          Spacing="2">
+
+                    <MudIcon Icon="@Icons.Material.Filled.Circle"
+                             Style="color:#16a34a;"
+                             Size="Size.Small" />
+
+                    <MudText Typo="Typo.body2">
+                        Available Stock
+                    </MudText>
+
+                    <MudSpacer />
+
+                    <MudText Typo="Typo.subtitle2"
+                             Class="font-weight-bold">
+                        @availableStockItems
+                    </MudText>
+
+                </MudStack>
+            </div>
+
+            @* Legend entry for low stock. *@
+            <div class="mb-4">
+                <MudStack Row="true"
+                          AlignItems="AlignItems.Center"
+                          Spacing="2">
+
+                    <MudIcon Icon="@Icons.Material.Filled.Circle"
+                             Style="color:#f59e0b;"
+                             Size="Size.Small" />
+
+                    <MudText Typo="Typo.body2">
+                        Low Stock
+                    </MudText>
+
+                    <MudSpacer />
+
+                    <MudText Typo="Typo.subtitle2"
+                             Class="font-weight-bold">
+                        @lowStockItems
+                    </MudText>
+
+                </MudStack>
+            </div>
+
+            @* Legend entry for out-of-stock items. *@
+            <div>
+                <MudStack Row="true"
+                          AlignItems="AlignItems.Center"
+                          Spacing="2">
+
+                    <MudIcon Icon="@Icons.Material.Filled.Circle"
+                             Style="color:#dc2626;"
+                             Size="Size.Small" />
+
+                    <MudText Typo="Typo.body2">
+                        Out of Stock
+                    </MudText>
+
+                    <MudSpacer />
+
+                    <MudText Typo="Typo.subtitle2"
+                             Class="font-weight-bold">
+                        @outOfStockItems
+                    </MudText>
+
+                </MudStack>
+            </div>
+
+        </div>
+
+    </div>
+
+</MudPaper>
+
+@code {
+
+    // Stores the main dashboard summary counts.
+    private int totalLocations;
+    private int totalItems;
+    private int pendingRequests;
+    private int fulfilledRequests;
+
+    // Stores the inventory quantity and stock status counts.
+    private int totalAvailableStock;
+    private int availableStockItems;
+    private int lowStockItems;
+    private int outOfStockItems;
+
+    // Controls the loading indicator while dashboard data is retrieved.
+    private bool isLoading = true;
+
+    // Holds the recent replenishment requests displayed in the dashboard table.
+    private List<RecentRequestModel>? recentRequests;
+
+    /// <summary>
+    /// Gets the circumference of the doughnut chart.
+    /// The radius is 85 units.
+    /// </summary>
+    private const double ChartCircumference =
+        2 * Math.PI * 85;
+
+    /// <summary>
+    /// Calculates the chart segment length for available stock items.
+    /// Returns zero when there are no stock items.
+    /// </summary>
+    private double AvailableDash =>
+        totalItems > 0
+            ? availableStockItems * ChartCircumference / totalItems
+            : 0;
+
+    /// <summary>
+    /// Calculates the chart segment length for low stock items.
+    /// Returns zero when there are no stock items.
+    /// </summary>
+    private double LowStockDash =>
+        totalItems > 0
+            ? lowStockItems * ChartCircumference / totalItems
+            : 0;
+
+    /// <summary>
+    /// Calculates the chart segment length for out-of-stock items.
+    /// Returns zero when there are no stock items.
+    /// </summary>
+    private double OutOfStockDash =>
+        totalItems > 0
+            ? outOfStockItems * ChartCircumference / totalItems
+            : 0;
+
+    /// <summary>
+    /// Initializes the dashboard and loads the required summary information.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardData();
+    }
+
+    /// <summary>
+    /// Retrieves stock locations, stock items and replenishment requests
+    /// from the API, then calculates the dashboard summary values.
+    /// </summary>
+    private async Task LoadDashboardData()
+    {
+        try
+        {
+            // Retrieve all stock locations from the API.
+            var locations = await Api.GetAsync<List<StockLocationModel>>(
+                "api/StockLocations");
+
+            // Use zero when the API does not return a location list.
+            totalLocations = locations?.Count ?? 0;
+
+            // Retrieve all stock items from the API.
+            var items = await Api.GetAsync<List<StockItemModel>>(
+                "api/StockItems");
+
+            // Calculate the total number of stock item records.
+            totalItems = items?.Count ?? 0;
+
+            // Calculate the combined available quantity of all stock items.
+            totalAvailableStock =
+                items?.Sum(x => x.AvailableQuantity) ?? 0;
+
+            // Count items with more than 10 units available.
+            availableStockItems = items?.Count(x =>
+                x.AvailableQuantity > 10) ?? 0;
+
+            // Count items with a positive quantity of 10 or less.
+            lowStockItems = items?.Count(x =>
+                x.AvailableQuantity > 0 &&
+                x.AvailableQuantity <= 10) ?? 0;
+
+            // Count items with no available stock.
+            outOfStockItems = items?.Count(x =>
+                x.AvailableQuantity == 0) ?? 0;
+
+            // Retrieve the first page of replenishment requests.
+            var response = await Api.GetAsync<RequestListResponse>(
+                "api/ReplenishmentRequests?pageNumber=1&pageSize=100");
+
+            // Use an empty list if the API response or its data is null.
+            var requests = response?.Data ?? new List<RequestModel>();
+
+            // Count requests that are in Draft, Submitted or Approved status.
+            pendingRequests = requests.Count(x =>
+                string.Equals(x.Status, "Draft",
+                    StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(x.Status, "Submitted",
+                    StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(x.Status, "Approved",
+                    StringComparison.OrdinalIgnoreCase));
+
+            // Count requests that have been successfully fulfilled.
+            fulfilledRequests = requests.Count(x =>
+                string.Equals(x.Status, "Fulfilled",
+                    StringComparison.OrdinalIgnoreCase));
+
+            // Select the five most recently created requests for display.
+            recentRequests = requests
+                .OrderByDescending(x => x.Id)
+                .Take(5)
+                .Select(x => new RecentRequestModel
+                {
+                    RequestNumber = x.RequestNumber,
+                    StockLocationName = x.StockLocationName,
+                    Priority = x.Priority,
+                    Status = x.Status,
+                    CreatedAt = x.CreatedAt
+                })
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            // Write the error details to the application output for troubleshooting.
+            Console.WriteLine(
+                $"Dashboard loading error: {ex.Message}");
+        }
+        finally
+        {
+            // Hide the loading indicator after the data retrieval operation finishes.
+            isLoading = false;
+        }
+    }
+
+    /// <summary>
+    /// Represents the stock location data required by the dashboard.
+    /// </summary>
+    public class StockLocationModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the stock location.
+        /// </summary>
+        public int Id { get; set; }
+    }
+
+    /// <summary>
+    /// Represents the stock item data required for inventory calculations.
+    /// </summary>
+    public class StockItemModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the stock item.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the currently available quantity of the stock item.
+        /// </summary>
+        public int AvailableQuantity { get; set; }
+    }
+
+    /// <summary>
+    /// Represents the paginated response returned by the replenishment requests API.
+    /// </summary>
+    public class RequestListResponse
+    {
+        /// <summary>
+        /// Gets or sets the replenishment requests returned by the API.
+        /// </summary>
+        public List<RequestModel> Data { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Represents the replenishment request information received from the API.
+    /// </summary>
+    public class RequestModel
+    {
+        /// <summary>
+        /// Gets or sets the unique identifier of the replenishment request.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the unique request number.
+        /// </summary>
+        public string RequestNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the stock location associated with the request.
+        /// </summary>
+        public string StockLocationName { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the priority assigned to the request.
+        /// </summary>
+        public string Priority { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the current status of the request.
+        /// </summary>
+        public string Status { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the date and time when the request was created.
+        /// </summary>
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>
+    /// Represents the request details displayed in the recent requests table.
+    /// </summary>
+    public class RecentRequestModel
+    {
+        /// <summary>
+        /// Gets or sets the unique request number.
+        /// </summary>
+        public string RequestNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the associated stock location name.
+        /// </summary>
+        public string StockLocationName { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the priority of the replenishment request.
+        /// </summary>
+        public string Priority { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the current status of the replenishment request.
+        /// </summary>
+        public string Status { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the date and time when the request was created.
+        /// </summary>
+        public DateTime CreatedAt { get; set; }
+    }
+}

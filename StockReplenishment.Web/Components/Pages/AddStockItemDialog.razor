@@ -1,0 +1,197 @@
+﻿@using StockReplenishment.Web.Services
+
+@inject ApiService Api
+@inject ISnackbar Snackbar
+
+@* Dialog for adding a new stock item to a selected stock location. *@
+<MudDialog>
+    <DialogContent>
+
+        @* Select the stock location where the item will be stored. *@
+        <MudSelect T="int"
+                   @bind-Value="stockItem.StockLocationId"
+                   Label="Stock Location"
+                   Variant="Variant.Outlined">
+
+            @* Display the location code and name for easy identification. *@
+            @foreach (var location in locations)
+            {
+                <MudSelectItem T="int" Value="@location.Id">
+                    @location.Code - @location.Name
+                </MudSelectItem>
+            }
+
+        </MudSelect>
+
+        @* Enter the unique article number of the stock item. *@
+        <MudTextField @bind-Value="stockItem.ArticleNumber"
+                      Label="Article Number"
+                      Required="true"
+                      Variant="Variant.Outlined"
+                      Class="mt-3" />
+
+        @* Enter a description of the stock item. *@
+        <MudTextField @bind-Value="stockItem.Description"
+                      Label="Description"
+                      Required="true"
+                      Variant="Variant.Outlined"
+                      Class="mt-3" />
+
+        @* Enter the currently available quantity of the stock item. *@
+        <MudNumericField T="int"
+                         @bind-Value="stockItem.AvailableQuantity"
+                         Label="Available Quantity"
+                         Min="0"
+                         Variant="Variant.Outlined"
+                         Class="mt-3" />
+
+    </DialogContent>
+
+    <DialogActions>
+        @* Close the dialog without saving the stock item. *@
+        <MudButton OnClick="Cancel">
+            Cancel
+        </MudButton>
+
+        @* Validate and submit the new stock item. *@
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   OnClick="Save">
+            Save
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+
+    // Receives the dialog instance from the parent component.
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    // Stores the stock item details entered by the user.
+    private AddStockItemModel stockItem = new();
+
+    // Holds the available stock locations retrieved from the API.
+    private List<StockLocationViewModel> locations = new();
+
+    /// <summary>
+    /// Loads the available stock locations from the API
+    /// when the dialog is initialized.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        // Retrieve stock locations for the location selection dropdown.
+        locations = await Api.GetAsync<List<StockLocationViewModel>>(
+            "api/StockLocations") ?? new();
+    }
+
+    /// <summary>
+    /// Validates the entered stock item details and submits
+    /// the new stock item to the API.
+    /// </summary>
+    private async Task Save()
+    {
+        // Ensure that a valid stock location, article number
+        // and description have been provided.
+        if (stockItem.StockLocationId <= 0 ||
+            string.IsNullOrWhiteSpace(stockItem.ArticleNumber) ||
+            string.IsNullOrWhiteSpace(stockItem.Description))
+        {
+            Snackbar.Add(
+                "Please enter all required fields.",
+                Severity.Warning);
+            return;
+        }
+
+        // Prevent negative stock quantities.
+        if (stockItem.AvailableQuantity < 0)
+        {
+            Snackbar.Add(
+                "Quantity cannot be negative.",
+                Severity.Warning);
+            return;
+        }
+
+        // Remove leading and trailing spaces from user-entered text.
+        stockItem.ArticleNumber = stockItem.ArticleNumber.Trim();
+        stockItem.Description = stockItem.Description.Trim();
+
+        // Send the validated stock item details to the API.
+        var response = await Api.PostAsync(
+            "api/StockItems", stockItem);
+
+        if (response)
+        {
+            // Notify the user and close the dialog after successful creation.
+            Snackbar.Add(
+                "Stock item created successfully.",
+                Severity.Success);
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            // Display an error if the API request fails,
+            // including possible duplicate article numbers or invalid locations.
+            Snackbar.Add(
+                "Unable to create stock item. Check for duplicate article numbers or invalid location.",
+                Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the operation and closes the dialog without saving.
+    /// </summary>
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    /// <summary>
+    /// Holds the details required to create a new stock item.
+    /// </summary>
+    public class AddStockItemModel
+    {
+        /// <summary>
+        /// Gets or sets the ID of the stock location assigned to the item.
+        /// </summary>
+        public int StockLocationId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the unique article number of the stock item.
+        /// </summary>
+        public string ArticleNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the description of the stock item.
+        /// </summary>
+        public string Description { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the currently available quantity of the stock item.
+        /// </summary>
+        public int AvailableQuantity { get; set; }
+    }
+
+    /// <summary>
+    /// Represents stock location information displayed
+    /// in the location selection dropdown.
+    /// </summary>
+    public class StockLocationViewModel
+    {
+        /// <summary>
+        /// Gets or sets the unique ID of the stock location.
+        /// </summary>
+        public int Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the code assigned to the stock location.
+        /// </summary>
+        public string Code { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the stock location.
+        /// </summary>
+        public string Name { get; set; } = string.Empty;
+    }
+}

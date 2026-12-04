@@ -1,0 +1,226 @@
+﻿@using StockReplenishment.Web.Services
+
+@inject ApiService Api
+@inject ISnackbar Snackbar
+
+@* Dialog for editing an existing replenishment request. *@
+<MudDialog>
+    <DialogContent>
+
+        @* Allow the user to update the request priority. *@
+        <MudSelect T="string"
+                   Label="Priority"
+                   @bind-Value="request.Priority"
+                   Variant="Variant.Outlined">
+
+            <MudSelectItem T="string" Value="@("Low")">Low</MudSelectItem>
+            <MudSelectItem T="string" Value="@("Normal")">Normal</MudSelectItem>
+            <MudSelectItem T="string" Value="@("Urgent")">Urgent</MudSelectItem>
+
+        </MudSelect>
+
+        <MudDivider Class="my-4" />
+
+        <MudText Typo="Typo.h6">Request Items</MudText>
+
+        @* Display all stock items currently included in the request. *@
+        @foreach (var item in request.Items)
+        {
+            <MudPaper Class="pa-3 mt-3" Outlined="true">
+
+                @* Allow the article number to be updated. *@
+                <MudTextField T="string"
+                              Label="Article Number"
+                              @bind-Value="item.ArticleNumber" />
+
+                @* Allow the stock item description to be updated. *@
+                <MudTextField T="string"
+                              Label="Description"
+                              @bind-Value="item.Description" />
+
+                @* Allow the requested quantity to be updated. *@
+                <MudNumericField T="int"
+                                 Label="Requested Quantity"
+                                 @bind-Value="item.RequestedQuantity"
+                                 Min="1" />
+
+                @* Show the remove option only when multiple items exist. *@
+                @if (request.Items.Count > 1)
+                {
+                    <MudButton Color="Color.Error"
+                               Size="Size.Small"
+                               OnClick="@(() => RemoveItem(item))">
+                        Remove Item
+                    </MudButton>
+                }
+
+            </MudPaper>
+        }
+
+        @* Add another stock item to the existing request. *@
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Primary"
+                   Class="mt-3"
+                   OnClick="AddItem">
+            + Add Item
+        </MudButton>
+
+    </DialogContent>
+
+    <DialogActions>
+        @* Close the dialog without saving the changes. *@
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+
+        @* Validate and submit the updated replenishment request. *@
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   OnClick="Save">
+            Update Request
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    // Receives the dialog instance from the parent component.
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    // Receives the unique ID of the replenishment request to update.
+    [Parameter]
+    public int Id { get; set; }
+
+    // Receives the existing priority of the replenishment request.
+    [Parameter]
+    public string Priority { get; set; } = "Normal";
+
+    // Receives the existing stock items associated with the request.
+    [Parameter]
+    public List<RequestItemModel> Items { get; set; } = new();
+
+    // Holds the updated request details entered by the user.
+    private UpdateRequestModel request = new();
+
+    /// <summary>
+    /// Initializes the edit form using the existing request details.
+    /// Creates separate item objects so editing does not directly
+    /// modify the original item collection.
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        // Populate the request priority from the existing request.
+        request.Priority = Priority;
+
+        // Copy the existing items into the editable request model.
+        request.Items = Items.Select(x => new RequestItemModel
+        {
+            ArticleNumber = x.ArticleNumber,
+            Description = x.Description,
+            RequestedQuantity = x.RequestedQuantity
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Adds a new empty stock item to the updated request.
+    /// </summary>
+    private void AddItem()
+    {
+        request.Items.Add(new RequestItemModel());
+    }
+
+    /// <summary>
+    /// Removes the specified stock item from the updated request.
+    /// </summary>
+    /// <param name="item">The stock item to remove.</param>
+    private void RemoveItem(RequestItemModel item)
+    {
+        request.Items.Remove(item);
+    }
+
+    /// <summary>
+    /// Validates the updated request details and sends them
+    /// to the API using a PUT request.
+    /// </summary>
+    private async Task Save()
+    {
+        // Ensure that the priority and all stock item details are valid.
+        if (string.IsNullOrWhiteSpace(request.Priority) ||
+            request.Items.Count == 0 ||
+            request.Items.Any(x =>
+                string.IsNullOrWhiteSpace(x.ArticleNumber) ||
+                string.IsNullOrWhiteSpace(x.Description) ||
+                x.RequestedQuantity <= 0))
+        {
+            // Stop the update and notify the user about missing or invalid details.
+            Snackbar.Add("Please enter all required details.",
+                Severity.Warning);
+            return;
+        }
+
+        // Send the updated request details to the API using the request ID.
+        var response = await Api.PutAsync(
+            $"api/ReplenishmentRequests/{Id}",
+            request);
+
+        if (response)
+        {
+            // Notify the user and close the dialog after a successful update.
+            Snackbar.Add("Request updated successfully.",
+                Severity.Success);
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            // Display an error notification if the update request fails.
+            Snackbar.Add("Unable to update request.",
+                Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the editing operation and closes the dialog without saving.
+    /// </summary>
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    /// <summary>
+    /// Holds the updated priority and stock items of a replenishment request.
+    /// </summary>
+    public class UpdateRequestModel
+    {
+        /// <summary>
+        /// Gets or sets the updated priority of the request.
+        /// Defaults to Normal priority.
+        /// </summary>
+        public string Priority { get; set; } = "Normal";
+
+        /// <summary>
+        /// Gets or sets the updated list of requested stock items.
+        /// </summary>
+        public List<RequestItemModel> Items { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Represents an individual stock item in the replenishment request.
+    /// </summary>
+    public class RequestItemModel
+    {
+        /// <summary>
+        /// Gets or sets the article number identifying the stock item.
+        /// </summary>
+        public string ArticleNumber { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the description of the stock item.
+        /// </summary>
+        public string Description { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the quantity requested for replenishment.
+        /// Defaults to one item.
+        /// </summary>
+        public int RequestedQuantity { get; set; } = 1;
+    }
+}

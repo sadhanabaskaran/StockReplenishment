@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="StockReplenishment.Api/StockReplenishment.Api.csproj" />
+  <Project Path="StockReplenishment.Tests/StockReplenishment.Tests.csproj" />
+  <Project Path="StockReplenishment.Web/StockReplenishment.Web.csproj" Id="44d62009-7470-4384-be97-3ee0697d6599" />
+</Solution>

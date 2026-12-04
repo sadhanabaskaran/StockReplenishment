@@ -1,0 +1,119 @@
+﻿@using StockReplenishment.Web.Services
+@inject ApiService Api
+@inject ISnackbar Snackbar
+
+@* Dialog for editing an existing stock location. *@
+<MudDialog>
+    <DialogContent>
+        @* Display and edit the stock location code. *@
+        <MudTextField @bind-Value="location.Code"
+                      Label="Location Code"
+                      Required="true"
+                      Variant="Variant.Outlined" />
+
+        @* Display and edit the stock location name. *@
+        <MudTextField @bind-Value="location.Name"
+                      Label="Location Name"
+                      Required="true"
+                      Variant="Variant.Outlined"
+                      Class="mt-3" />
+    </DialogContent>
+
+    <DialogActions>
+        @* Close the dialog without saving the changes. *@
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+
+        @* Validate and submit the updated stock location details. *@
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   OnClick="Save">
+            Update
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    // Receives the dialog instance from the parent component.
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    // Receives the unique ID of the stock location to update.
+    [Parameter]
+    public int Id { get; set; }
+
+    // Receives the existing stock location code.
+    [Parameter]
+    public string Code { get; set; } = string.Empty;
+
+    // Receives the existing stock location name.
+    [Parameter]
+    public string Name { get; set; } = string.Empty;
+
+    // Holds the stock location details being edited.
+    private EditLocationModel location = new();
+
+    /// <summary>
+    /// Initializes the edit form with the existing stock location details.
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        // Populate the form fields with the values received from the parent component.
+        location.Code = Code;
+        location.Name = Name;
+    }
+
+    /// <summary>
+    /// Validates the updated details and sends a PUT request
+    /// to update the existing stock location.
+    /// </summary>
+    private async Task Save()
+    {
+        // Ensure that both location code and name are provided.
+        if (string.IsNullOrWhiteSpace(location.Code) ||
+            string.IsNullOrWhiteSpace(location.Name))
+        {
+            Snackbar.Add("Please enter both fields.", Severity.Warning);
+            return;
+        }
+
+        // Send the updated location details using its unique ID.
+        var response = await Api.PutAsync(
+            $"api/StockLocations/{Id}", location);
+
+        if (response)
+        {
+            // Notify the user and close the dialog after a successful update.
+            Snackbar.Add("Stock location updated successfully.", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            // Display an error notification if the update request fails.
+            Snackbar.Add("Unable to update stock location.", Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the editing operation and closes the dialog without saving.
+    /// </summary>
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    /// <summary>
+    /// Holds the updated stock location code and name.
+    /// </summary>
+    public class EditLocationModel
+    {
+        /// <summary>
+        /// Gets or sets the updated stock location code.
+        /// </summary>
+        public string Code { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the updated stock location name.
+        /// </summary>
+        public string Name { get; set; } = string.Empty;
+    }
+}

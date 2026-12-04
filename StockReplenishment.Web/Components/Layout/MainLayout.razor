@@ -1,0 +1,184 @@
+﻿@inherits LayoutComponentBase
+
+<!-- MudBlazor providers for themes, popovers, dialogs and notifications -->
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<!-- Main application layout -->
+<MudLayout>
+
+    <!-- Top navigation bar -->
+    <MudAppBar Elevation="2"
+               Style="background-color:#172B4D; color:white;">
+
+        <!-- Button to open and close the sidebar -->
+        <MudIconButton Icon="@Icons.Material.Filled.Menu"
+                       Color="Color.Inherit"
+                       OnClick="@ToggleDrawer" />
+
+        <!-- Application logo and title -->
+        <MudIcon Icon="@Icons.Material.Filled.Inventory2"
+                 Size="Size.Large"
+                 Class="mr-2" />
+
+        <MudText Typo="Typo.h6" Class="font-weight-bold">
+            Stock Replenishment System
+        </MudText>
+
+        <!-- Push remaining items to the right -->
+        <MudSpacer />
+
+        <!-- Notification icon -->
+        <MudIconButton Icon="@Icons.Material.Filled.Notifications"
+                       Color="Color.Inherit"
+                       AriaLabel="Notifications" />
+
+        <!-- User profile icon -->
+        <MudAvatar Size="Size.Medium"
+                   Color="Color.Info"
+                   Variant="Variant.Filled">
+            <MudIcon Icon="@Icons.Material.Filled.Person"
+                     Color="Color.Dark"
+                     Size="Size.Medium" />
+        </MudAvatar>
+
+    </MudAppBar>
+
+    <!-- Sidebar navigation -->
+    <MudDrawer @bind-Open="_drawerOpen"
+               Elevation="2"
+               Variant="DrawerVariant.Responsive"
+               Width="260px"
+               Class="stock-sidebar"
+               Style="background-color:#172B4D; color:white;">
+
+        <!-- Sidebar application branding -->
+        <MudPaper Elevation="0"
+                  Square="true"
+                  Class="pa-4"
+                  Style="background-color:#172B4D; color:white;">
+
+            <MudStack Row="true"
+                      AlignItems="AlignItems.Center"
+                      Spacing="2">
+
+                <!-- Warehouse logo -->
+                <MudIcon Icon="@Icons.Material.Filled.Warehouse"
+                         Size="Size.Large"
+                         Color="Color.Info" />
+
+                <!-- Application name and subtitle -->
+                <MudStack Spacing="0">
+
+                    <MudText Typo="Typo.subtitle1"
+                             Class="font-weight-bold">
+                        STOCKFLOW
+                    </MudText>
+
+                    <MudText Typo="Typo.caption"
+                             Style="color:#CBD5E1;">
+                        Inventory Management
+                    </MudText>
+
+                </MudStack>
+
+            </MudStack>
+
+        </MudPaper>
+
+        <!-- Divider between branding and navigation -->
+        <MudDivider Style="border-color:#334766;" />
+
+        <!-- Sidebar menu heading positioned at the top -->
+        <MudText Typo="Typo.overline"
+                 Class="px-4 pt-3 pb-1"
+                 Style="color:#94A3B8;">
+            MAIN MENU
+        </MudText>
+
+        <!-- Application navigation links -->
+        <MudNavMenu Class="px-2">
+
+            <!-- Dashboard navigation -->
+            <MudNavLink Href="/"
+                        Match="NavLinkMatch.All"
+                        Icon="@Icons.Material.Filled.Dashboard">
+                Dashboard
+            </MudNavLink>
+
+            <!-- Stock locations navigation -->
+            <MudNavLink Href="/stock-locations"
+                        Icon="@Icons.Material.Filled.LocationOn">
+                Stock Locations
+            </MudNavLink>
+
+            <!-- Stock items navigation -->
+            <MudNavLink Href="/stock-items"
+                        Icon="@Icons.Material.Filled.Inventory">
+                Stock Items
+            </MudNavLink>
+
+            <!-- Replenishment requests navigation -->
+            <MudNavLink Href="/replenishment-requests"
+                        Icon="@Icons.Material.Filled.Assignment">
+                Replenishment Requests
+            </MudNavLink>
+
+        </MudNavMenu>
+
+        <!-- Push the footer to the bottom of the sidebar -->
+        <MudSpacer />
+
+        <!-- Divider above sidebar footer -->
+        <MudDivider Style="border-color:#334766;" />
+
+        <!-- Sidebar footer information -->
+        <MudPaper Elevation="0"
+                  Square="true"
+                  Class="pa-3"
+                  Style="background-color:#172B4D;">
+
+            <MudText Typo="Typo.caption"
+                     Style="color:#94A3B8;">
+                Stock Replenishment System
+            </MudText>
+
+            <MudText Typo="Typo.caption"
+                     Style="color:#CBD5E1;">
+                Inventory Management Portal
+            </MudText>
+
+        </MudPaper>
+
+    </MudDrawer>
+
+    <!-- Main page content area -->
+    <MudMainContent Class="pa-4"
+                    Style="background-color:#F5F7FB; min-height:100vh;">
+
+        @Body
+
+    </MudMainContent>
+
+</MudLayout>
+
+<!-- Blazor error notification shown when an unhandled error occurs -->
+<div id="blazor-error-ui">
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+
+    // Controls whether the sidebar is initially open
+    private bool _drawerOpen = true;
+
+    // Opens or closes the sidebar when the menu button is clicked
+    private void ToggleDrawer()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+}
